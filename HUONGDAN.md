@@ -184,24 +184,28 @@ receiving any inbound traffic. This includes both HTTP requests and WebSocket me
 from existing connections."* Thức lại: *"spins back **up** whenever it next receives an
 HTTP request or new WebSocket connection. This process takes about one minute."*
 
-Chỗ cần để ý: server này **tự bảo camera ngừng chụp khi không ai xem** để tiết kiệm băng
-thông. Nhưng ngừng chụp = không còn gói WebSocket nào đi lên = Render coi là không có
-traffic. Nên chuỗi sự việc thực tế sẽ là:
+**Không tuỳ chỉnh được con số 15 phút.** Render không có thiết lập nào cho nó, và cũng
+không tắt được tính năng ngủ trên gói free. Muốn service không bao giờ ngủ thì phải lên
+gói trả phí.
 
-```
-Bạn đóng app  →  server tắt luồng camera  →  15 phút sau Render cho service ngủ
-              →  ESP32 mất kết nối, nó sẽ tự thử lại liên tục
-Bạn mở app    →  kết nối WebSocket mới đánh thức service (~1 phút)
-              →  ESP32 kết nối lại  →  xem được
-```
+Nhưng với project này, **rất có thể nó sẽ không ngủ**, nhờ một thứ đã có sẵn: server
+ping xuống mọi kết nối **mỗi 20 giây** (`setInterval(..., 20000)` ở cuối `server.js`),
+và thư viện WebSocket trên ESP32 **tự trả pong** (`WebSockets.cpp`: nhận `WSop_ping` →
+`sendFrame(client, WSop_pong, ...)`). Tức là cứ 20 giây lại có một frame đi vào service,
+kể cả khi camera đã ngừng chụp vì không ai xem.
 
-Tức là **mở app lần đầu sau một thời gian không dùng sẽ phải chờ khoảng 1 phút.** Đây là
-hành vi bình thường của gói free, không phải lỗi. Hai cách tránh:
+> **Chỗ chưa chắc, cần quan sát sau khi deploy:** tài liệu Render nói "WebSocket
+> **messages** from existing connections" tính là traffic, nhưng **không nói rõ** frame
+> điều khiển như `pong` có được tính hay không. Nếu Render chỉ đếm frame dữ liệu thì
+> pong sẽ không cứu được và service vẫn ngủ.
+>
+> Cách xử lý nếu điều đó xảy ra: cho firmware gửi một gói JSON bé xíu
+> (`{"type":"keepalive"}`) mỗi 30–60 giây kể cả khi đang ngừng chụp. Đó là frame **dữ
+> liệu**, chắc chắn được tính là message, và tốn vài chục byte mỗi phút — không đáng kể
+> so với 16 KB một khung hình.
 
-| Cách | Đánh đổi |
-|---|---|
-| Bật `MOTION_ENABLED=true` | Camera chạy liên tục nên service không bao giờ ngủ, mở app là xem ngay. Đổi lại tốn băng thông (~2–4 GB/ngày ở VGA) và ăn gần hết quota giờ |
-| Chấp nhận chờ 1 phút | Không tốn gì. Phù hợp nếu bạn chỉ thỉnh thoảng mở xem |
+Nếu service có ngủ thật thì chuỗi sự việc sẽ là: mở app → kết nối mới đánh thức service
+(~1 phút) → ESP32 nối lại → xem được. Tức chỉ chậm lần mở đầu tiên, không mất dữ liệu gì.
 
 **Quota giờ:** Render free cho **750 giờ instance mỗi tháng cho cả workspace**. Một
 service chạy liên tục cả tháng ≈ 730 giờ, tức vừa đủ **một** service. Nếu bạn tạo thêm

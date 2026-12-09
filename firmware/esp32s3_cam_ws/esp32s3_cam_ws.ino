@@ -44,15 +44,22 @@
 //   WS_HOST = "192.168.1.50"  (IP may tinh), WS_PORT = 8080, WS_USE_TLS = false
 // Sau khi deploy len Render/Railway:
 //   WS_HOST = "ten-app.onrender.com",        WS_PORT = 443,  WS_USE_TLS = true
-static const char *WS_HOST    = "192.168.1.209";   // IP may tinh dang chay server (LAN)
-static const uint16_t WS_PORT = 8080;
-static const bool WS_USE_TLS  = false;   // true = wss:// (bat buoc khi len Internet)
+// --- Dang tro len Render (xem duoc tu 4G, moi noi) ---
+static const char *WS_HOST    = "esp32-cam-relay-tae4.onrender.com";
+static const uint16_t WS_PORT = 443;
+static const bool WS_USE_TLS  = true;    // true = wss:// (bat buoc khi len Internet)
+
+// --- De test lai trong LAN thi doi 3 dong tren thanh: ---
+//   WS_HOST = "192.168.1.209";   WS_PORT = 8080;   WS_USE_TLS = false;
 
 // Token thiet bi. PHAI trung voi CAM_TOKEN tren server.
 // Day la thu ngan nguoi la day anh gia vao luong cua ban.
-// "abc" chi la token THU trong LAN (xem HUONGDAN.md muc 2). Truoc khi dua
-// len Internet phai doi thanh token ngau nhien that.
-static const char *CAM_TOKEN = "abc";
+//
+// !!! PHAI DIEN TRUOC KHI NAP !!!
+// Lay o Render: mo service esp32-cam-relay -> tab Environment -> bien CAM_TOKEN
+// (Render da tu sinh san mot chuoi ngau nhien). Dan nguyen chuoi do vao day.
+// De nguyen "abc" thi server se tu choi board voi loi 401.
+static const char *CAM_TOKEN = "DIEN_CAM_TOKEN_TU_RENDER_VAO_DAY";
 
 // ---------- Chat luong luong video ----------
 // FRAMESIZE_VGA  = 640x480  -> nhe, de dat 20-25 FPS

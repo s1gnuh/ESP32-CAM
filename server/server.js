@@ -122,7 +122,13 @@ let otaQuietUntil = 0;
 
 app.get('/healthz', (req, res) => res.json({ ok: true, uptime: process.uptime() }));
 
+// Dung VIEW_TOKEN: so lieu nay tiet lo ban co camera, no dang online hay khong
+// va may nguoi dang xem. Tren LAN thi vo hai, nhung khi deploy ra Internet thi
+// bat ky ai co URL cung doc duoc neu khong chan. /healthz o tren thi de mo that:
+// Render can goi duoc no de kiem tra suc khoe service, va no khong tiet lo gi
+// ve camera.
 app.get('/api/stats', (req, res) => {
+  if (!tokenOk(req.query.token, VIEW_TOKEN)) return res.sendStatus(401);
   res.json({
     camOnline: stats.camOnline,
     viewers:   stats.viewers,
