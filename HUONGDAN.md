@@ -579,6 +579,14 @@ cách laptop **1–2 m**. Đo lại:
 | Mất gói khi rỗi | 3% | **0%** |
 
 Nhanh hơn ~1,65 lần và quan trọng hơn là **hết hiện tượng đứng hình hàng chục giây**.
+Đo lại sau đó còn thấy **12–26 FPS** (trung bình 14) ở VGA, tức tới 5–7 lần so với mốc
+2,3 ban đầu.
+
+> **FPS dao động rất mạnh theo thời gian.** Cùng một cấu hình, cùng vị trí, các lần đo
+> cách nhau vài chục phút cho 4,5 / 6 / 14 FPS. Đây không phải sai sót đo mà chính là
+> bản chất của vấn đề: FPS bám theo chất lượng liên kết WiFi tại thời điểm đó. Vì vậy
+> **đừng kết luận gì từ một lần đo** — mỗi lần so sánh phải đo xen kẽ hai cấu hình
+> trong cùng một khoảng thời gian, như cách làm ở phần A/B `onetcp` và `quality`.
 
 Vì sao: ăng-ten của board là ăng-ten PCB, trước đó nằm sát cổng USB 3 và sát chính card
 WiFi 2,4 GHz của laptop — cả hai đều phát nhiễu mạnh đúng dải 2,4 GHz. Cộng thêm dòng
@@ -610,7 +618,7 @@ rất tệ với client n cũ. Nên thử trong trang quản trị router:
 |---|---|
 | ✅ **Nguồn riêng + xa laptop** | **Đã làm, FPS 2,3 → 3,8.** Luôn giữ như vậy |
 | Đổi chế độ 2,4 GHz router sang `b/g/n`, tắt OFDMA | Hướng khả nghi nhất cho 250 ms còn lại (bảng trên) |
-| Tăng `quality` (nén mạnh hơn) trong app | Nút thắt là số byte, nên khung nhẹ đi thì FPS lên thật |
+| Tăng `quality` (nén mạnh hơn) trong app | **Đã đo: `quality` 12 → 4,5 FPS, `quality` 25 → 6,1 FPS (nhanh 1,36 lần).** Đúng chiều dự đoán vì nút thắt là số byte. Có thanh trượt sẵn trong tab Cài đặt |
 | Xoay hướng ăng-ten, tránh vật kim loại | Giảm số lần truyền lại |
 | ~~Đổi kênh 2,4 GHz của router~~ | **Đã loại trừ bằng đo thật** — laptop trên đúng kênh đó vẫn 0% mất gói |
 | Nhớ rằng đo trong LAN **không** đại diện cho khi chạy thật | Lên Render thì đường đi là ESP32 → router → Internet, khác hẳn |
