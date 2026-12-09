@@ -36,6 +36,8 @@ Pinout: ESP32S3_EYE / Freenove
 
 ```
 esp32s3-cam-livestream/
+├── render.yaml                      ← cấu hình deploy Render (PHẢI ở gốc repo)
+├── README.md
 ├── firmware/
 │   ├── platformio.ini
 │   └── esp32s3_cam_ws/esp32s3_cam_ws.ino
@@ -46,7 +48,7 @@ esp32s3-cam-livestream/
     ├── motion.js                 ← phát hiện chuyển động (so khung hình)
     ├── events.js                 ← lưu ảnh sự kiện trên đĩa + giới hạn số lượng
     ├── telegram.js               ← gửi cảnh báo/ảnh qua Telegram Bot API
-    ├── package.json, render.yaml, .env.example
+    ├── package.json, .env.example
     └── public/
         ├── index.html            ← app 3 tab: Xem trực tiếp / Lịch sử / Cài đặt
         ├── manifest.json, service-worker.js
@@ -133,30 +135,82 @@ và các API dữ liệu sống (`/api/events`, `/events/:file`, `/api/stats`) *
 
 ## 3. Đưa lên Internet (Render, miễn phí)
 
-1. Đẩy folder này lên repo GitHub.
-2. Render → **New → Blueprint** → chọn repo. File [server/render.yaml](server/render.yaml)
-   khai sẵn mọi thứ và **tự sinh cả ba token**.
-3. Dashboard → Environment → copy ba token.
-4. Trong `.ino`:
+Repo: **https://github.com/s1gnuh/ESP32-CAM**
+
+### Các bước tạo URL app
+
+1. Đẩy folder này lên repo GitHub (đã xong).
+2. Render Dashboard → **New → Blueprint**.
+3. Bấm **Connect** cạnh repo `ESP32-CAM`. Lần đầu Render sẽ xin quyền đọc GitHub.
+4. Đặt **Blueprint name** (tên gì cũng được, chỉ để bạn nhận ra) và chọn **branch**
+   `main`. Về sau mỗi lần push vào branch này mà có sửa `render.yaml` thì Render tự
+   deploy lại.
+5. **Blueprint Path**: để trống. Render mặc định tìm `render.yaml` ở gốc repo, mà file
+   đã nằm đúng ở gốc.
+6. Render hiện danh sách tài nguyên sắp tạo. Nó cũng **hỏi giá trị cho
+   `TELEGRAM_BOT_TOKEN` và `TELEGRAM_CHAT_ID`** ngay tại bước này, vì hai biến đó khai
+   `sync: false`. Chưa có bot thì để trống cũng được — nhưng xem cảnh báo ở dưới.
+7. Bấm **Deploy Blueprint**. Lần đầu mất vài phút để `npm install` và khởi động.
+8. Mở service `esp32-cam-relay` vừa tạo. **URL app nằm ngay đầu trang service**, dạng
+   `https://<ten-gi-do>.onrender.com`. Đó chính là URL bạn cần — mở nó trên điện thoại,
+   vào tab Cài đặt nhập `VIEW_TOKEN` là xem được.
+9. Tab **Environment** của service → copy ba token `CAM_TOKEN`, `VIEW_TOKEN`,
+   `CTRL_TOKEN` mà Render đã tự sinh.
+10. Trong `.ino`:
    ```c
    WS_HOST     = "ten-app.onrender.com";
    WS_PORT     = 443;
    WS_USE_TLS  = true;         // Render cấp HTTPS/WSS sẵn
    CAM_TOKEN   = "<token vừa copy>";
    ```
-5. Chia sẻ `https://ten-app.onrender.com` + `VIEW_TOKEN`. Giữ `CTRL_TOKEN` cho mình.
+11. Nạp lại firmware. **Lần này phải nạp qua dây** (mục 10), vì nút OTA trên app vẫn
+    đang trỏ về server LAN cũ. Từ lần sau trở đi mới dùng OTA được.
+12. Chia sẻ URL + `VIEW_TOKEN`. Giữ `CTRL_TOKEN` cho riêng mình.
+
+> ⚠️ **Hai biến Telegram chỉ nhập được lúc Render TẠO service.** Tài liệu Render nói rõ:
+> *"Render accepts values for `sync: false` variables only when it first creates a
+> service."* Nếu bước 6 bạn để trống thì sau này **không** điền qua Blueprint được nữa,
+> phải vào tab Environment của service đặt tay. Không mất gì, chỉ là thêm một bước.
 
 Trang web tự chọn `wss://` theo `location.protocol`, không phải sửa code:
 ```js
 const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
 ```
 
-**Hai điều cần biết về gói free:**
-- Render free **ngủ sau ~15 phút không có traffic**. Kết nối WebSocket thường trực của
-  ESP32 tính là traffic nên thực tế nó hay thức, nhưng free tier vẫn giới hạn giờ/tháng.
-- Băng thông có hạn. Stream 24/7 ở VGA 20 FPS ≈ 2–4 GB/ngày. Cơ chế tự tắt camera khi
-  không ai xem (bên dưới) giúp việc này rất nhiều — **nhưng bật phát hiện chuyển động
-  thì mất cơ chế đó**, xem mục 3b.
+### Gói free ngủ sau 15 phút — và điều đó tương tác với thiết kế của project này
+
+Tài liệu Render: *"Render **spins down** a Free web service that goes 15 minutes without
+receiving any inbound traffic. This includes both HTTP requests and WebSocket messages
+from existing connections."* Thức lại: *"spins back **up** whenever it next receives an
+HTTP request or new WebSocket connection. This process takes about one minute."*
+
+Chỗ cần để ý: server này **tự bảo camera ngừng chụp khi không ai xem** để tiết kiệm băng
+thông. Nhưng ngừng chụp = không còn gói WebSocket nào đi lên = Render coi là không có
+traffic. Nên chuỗi sự việc thực tế sẽ là:
+
+```
+Bạn đóng app  →  server tắt luồng camera  →  15 phút sau Render cho service ngủ
+              →  ESP32 mất kết nối, nó sẽ tự thử lại liên tục
+Bạn mở app    →  kết nối WebSocket mới đánh thức service (~1 phút)
+              →  ESP32 kết nối lại  →  xem được
+```
+
+Tức là **mở app lần đầu sau một thời gian không dùng sẽ phải chờ khoảng 1 phút.** Đây là
+hành vi bình thường của gói free, không phải lỗi. Hai cách tránh:
+
+| Cách | Đánh đổi |
+|---|---|
+| Bật `MOTION_ENABLED=true` | Camera chạy liên tục nên service không bao giờ ngủ, mở app là xem ngay. Đổi lại tốn băng thông (~2–4 GB/ngày ở VGA) và ăn gần hết quota giờ |
+| Chấp nhận chờ 1 phút | Không tốn gì. Phù hợp nếu bạn chỉ thỉnh thoảng mở xem |
+
+**Quota giờ:** Render free cho **750 giờ instance mỗi tháng cho cả workspace**. Một
+service chạy liên tục cả tháng ≈ 730 giờ, tức vừa đủ **một** service. Nếu bạn tạo thêm
+service free khác thì sẽ hết quota giữa tháng và service bị tạm ngưng tới tháng sau.
+
+**Vài giới hạn khác của free**, lấy từ tài liệu: không có đĩa lưu bền (xem mục 3b),
+chỉ một instance, và *"Render might restart a Free web service at any time"* — restart
+sẽ làm rụng kết nối đang mở, nhưng cả ESP32 và trang web đều đã có cơ chế tự kết nối
+lại nên không cần làm gì thêm.
 
 ---
 
