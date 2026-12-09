@@ -18,6 +18,10 @@ npm-debug.log*
 .env.*
 !.env.example
 
+# secrets.h chua CAM_TOKEN that cua board. Repo nay public: lo token nay la
+# nguoi khac day duoc anh gia vao luong camera cua ban. Chi commit file .example.
+firmware/esp32s3_cam_ws/secrets.h
+
 # ---- Du lieu chay thuc te ----
 # Anh su kien chuyen dong va index cua chung: sinh ra luc chay, khong phai ma nguon.
 server/data/

@@ -55,11 +55,21 @@ static const bool WS_USE_TLS  = true;    // true = wss:// (bat buoc khi len Inte
 // Token thiet bi. PHAI trung voi CAM_TOKEN tren server.
 // Day la thu ngan nguoi la day anh gia vao luong cua ban.
 //
-// !!! PHAI DIEN TRUOC KHI NAP !!!
-// Lay o Render: mo service esp32-cam-relay -> tab Environment -> bien CAM_TOKEN
-// (Render da tu sinh san mot chuoi ngau nhien). Dan nguyen chuoi do vao day.
-// De nguyen "abc" thi server se tu choi board voi loi 401.
-static const char *CAM_TOKEN = "DIEN_CAM_TOKEN_TU_RENDER_VAO_DAY";
+// Token THAT nam trong secrets.h - file do bi .gitignore chan lai, nen no chi
+// ton tai tren may ban va KHONG bao gio bi day len GitHub. Repo nay la public:
+// neu viet token truc tiep vao file .ino thi ai cung doc duoc, va chi can
+// token do la ho day anh gia vao luong cua ban duoc.
+//
+// Chua co secrets.h? Copy secrets.h.example thanh secrets.h roi dien gia tri
+// lay o Render: service esp32-cam-relay -> tab Environment -> bien CAM_TOKEN.
+#if __has_include("secrets.h")
+  #include "secrets.h"
+#endif
+#ifndef CAM_TOKEN_VALUE
+  // Khong co secrets.h -> van build duoc, nhung server se tu choi board (401).
+  #define CAM_TOKEN_VALUE "THIEU_SECRETS_H"
+#endif
+static const char *CAM_TOKEN = CAM_TOKEN_VALUE;
 
 // ---------- Chat luong luong video ----------
 // FRAMESIZE_VGA  = 640x480  -> nhe, de dat 20-25 FPS

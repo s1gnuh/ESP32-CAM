@@ -475,7 +475,15 @@ function connect() {
   ws = new WebSocket(wsUrl());
   ws.binaryType = 'blob';        // Blob -> dua thang vao createImageBitmap
 
+  // Bat tay xong chua? Dung de phan biet HAI loi rat khac nhau trong onclose:
+  //   chua tung open  -> token sai / server tu choi (401)   -> sua token
+  //   da open roi rot -> mang that su bi gian doan          -> cho ket noi lai
+  // Khong co co nay thi ca hai deu hien "mat ket noi", va nguoi dung di sua
+  // mang trong khi loi that la sai token.
+  let everOpen = false;
+
   ws.onopen = () => {
+    everOpen = true;
     connected = true;
     reconnectDelay = 1000;
     setStatus('đã kết nối — chờ khung hình', 'wait');
@@ -494,8 +502,8 @@ function connect() {
   };
 
   ws.onerror = () => {
-    // Token sai bieu hien o day: handshake that bai -> error roi close.
-    setStatus('lỗi kết nối (token sai, hoặc server không chạy?)', 'err');
+    // Khong set status o day: onclose chay ngay sau va se ghi de len. Thong
+    // bao chinh xac duoc dat trong onclose, noi biet duoc everOpen.
   };
 
   ws.onclose = () => {
@@ -509,7 +517,14 @@ function connect() {
     if (manualClose) { setStatus('đã ngắt', ''); return; }
 
     // --- Tu dong ket noi lai, giãn dan (exponential backoff) ---
-    setStatus(`mất kết nối — thử lại sau ${Math.round(reconnectDelay/1000)}s`, 'err');
+    const wait = Math.round(reconnectDelay / 1000);
+    if (!everOpen) {
+      // Server dong truoc khi bat tay xong => gan nhu chac chan la token sai.
+      // Luu y: o day phai la VIEW_TOKEN, khong phai CAM_TOKEN cua board.
+      setStatus(`token xem sai hoặc server từ chối — thử lại sau ${wait}s`, 'err');
+    } else {
+      setStatus(`mất kết nối — thử lại sau ${wait}s`, 'err');
+    }
     reconnectTimer = setTimeout(connect, reconnectDelay);
     reconnectDelay = Math.min(reconnectDelay * 1.8, 15000);
   };
