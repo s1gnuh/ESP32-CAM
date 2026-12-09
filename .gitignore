@@ -1,0 +1,28 @@
+# ---- PlatformIO ----
+# .pio chua toan bo ket qua bien dich (bootloader, firmware.bin, thu vien tai ve)
+# -> hang tram MB, tao lai duoc bang "pio run". Khong dua vao repo.
+firmware/.pio/
+.pio/
+.vscode/
+*.elf
+*.map
+
+# ---- Node ----
+node_modules/
+npm-debug.log*
+
+# ---- Bi mat ----
+# .env chua CAM_TOKEN / VIEW_TOKEN / CTRL_TOKEN / token Telegram.
+# Tren Render thi dat bang Environment Variables, khong commit file nay.
+.env
+.env.*
+!.env.example
+
+# ---- Du lieu chay thuc te ----
+# Anh su kien chuyen dong va index cua chung: sinh ra luc chay, khong phai ma nguon.
+server/data/
+
+# ---- He thong ----
+Thumbs.db
+desktop.ini
+.DS_Store

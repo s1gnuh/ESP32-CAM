@@ -1,0 +1,28 @@
+# Deploy len Render: New > Blueprint, tro vao repo nay.
+# Render tu cap HTTPS/WSS, nen ESP32 dung WS_PORT=443, WS_USE_TLS=true.
+services:
+  - type: web
+    name: esp32-cam-relay
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: CAM_TOKEN
+        generateValue: true
+      - key: VIEW_TOKEN
+        generateValue: true
+      - key: CTRL_TOKEN
+        generateValue: true
+      # Bat tinh nang phat hien chuyen dong thi doi thanh "true" sau khi
+      # deploy (xem danh doi bang thong trong HUONGDAN.md).
+      - key: MOTION_ENABLED
+        value: "false"
+      # Dat tay sau khi deploy (bi mat tu ben ngoai, khong generateValue
+      # duoc): token bot tu @BotFather va chat_id lay qua getUpdates.
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false

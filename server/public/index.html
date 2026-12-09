@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ESP32-S3-CAM — Camera cá nhân</title>
+
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#0e1116">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CAM Nhà">
+
+<style>
+  :root{
+    --bg:#0e1116; --panel:#171c24; --line:#2a3240;
+    --fg:#e6edf3; --muted:#8b98a9;
+    --ok:#3fb950; --warn:#d29922; --err:#f85149; --accent:#4493f8;
+    --tabbar-h: 58px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--fg);
+    font:15px/1.5 ui-sans-serif,system-ui,"Segoe UI",Roboto,sans-serif;
+  }
+  header{
+    padding:calc(env(safe-area-inset-top) + 12px) 20px 12px;
+    border-bottom:1px solid var(--line);
+    display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  }
+  h1{font-size:16px; margin:0; font-weight:600; letter-spacing:.2px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--err);flex:none;
+       box-shadow:0 0 0 3px rgba(248,81,73,.15)}
+  .dot.on{background:var(--ok);box-shadow:0 0 0 3px rgba(63,185,80,.15)}
+  .dot.wait{background:var(--warn);box-shadow:0 0 0 3px rgba(210,153,34,.15)}
+  #statusText{color:var(--muted); font-size:13px}
+
+  main{max-width:960px; margin:0 auto; padding:16px 16px calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 20px)}
+
+  .tab{display:none}
+  .tab.active{display:block}
+
+  .stage{
+    position:relative; background:#000; border:1px solid var(--line);
+    border-radius:10px; overflow:hidden; aspect-ratio:4/3;
+    display:flex; align-items:center; justify-content:center;
+  }
+  canvas{width:100%; height:100%; object-fit:contain; display:block}
+  .placeholder{
+    position:absolute; inset:0; display:flex; align-items:center;
+    justify-content:center; color:var(--muted); font-size:14px;
+    text-align:center; padding:20px; pointer-events:none;
+  }
+  .placeholder.hide{display:none}
+
+  .bar{display:flex; gap:10px; flex-wrap:wrap; margin:16px 0}
+  button{
+    background:var(--panel); color:var(--fg); border:1px solid var(--line);
+    padding:11px 16px; border-radius:7px; cursor:pointer; font-size:14px;
+    font-family:inherit; min-height:44px;
+  }
+  button:hover:not(:disabled){border-color:var(--accent)}
+  button:disabled{opacity:.45; cursor:not-allowed}
+  button.primary{background:var(--accent); border-color:var(--accent); color:#fff}
+  button.danger{background:#3a1c1c; border-color:#6e2b2b; color:#ffb4ae}
+
+  .stats{
+    display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr));
+    gap:1px; background:var(--line); border:1px solid var(--line);
+    border-radius:10px; overflow:hidden;
+  }
+  .stat{background:var(--panel); padding:11px 13px}
+  .stat .k{font-size:11px; color:var(--muted); text-transform:uppercase;
+           letter-spacing:.6px}
+  .stat .v{font-size:19px; font-weight:600; font-variant-numeric:tabular-nums;
+           margin-top:2px}
+
+  h2.sectitle{font-size:14px; color:var(--muted); margin:0 0 10px; text-transform:uppercase; letter-spacing:.6px}
+
+  .auth{
+    margin-bottom:18px; padding:14px; background:var(--panel);
+    border:1px solid var(--line); border-radius:10px;
+  }
+  .auth label{display:block; font-size:12px; color:var(--muted); margin-bottom:6px}
+  .auth-row{display:flex; gap:8px}
+  input{
+    flex:1; background:var(--bg); color:var(--fg); border:1px solid var(--line);
+    border-radius:7px; padding:11px; font:inherit; font-size:13px;
+    font-family:ui-monospace,SFMono-Regular,Consolas,monospace; min-height:44px;
+  }
+  input:focus{outline:none; border-color:var(--accent)}
+  .hint{color:var(--muted); font-size:12px; margin-top:9px}
+  a{color:var(--accent)}
+
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.ctrls{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+.ctrls.off{display:none}
+.ctrls .ctl{margin-bottom:16px}
+.ctrls .ctl label{display:flex;justify-content:space-between;font-size:13px;
+  color:var(--muted);margin-bottom:7px}
+.ctrls output{color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
+.ctrls input[type=range]{width:100%;accent-color:var(--accent); min-height:auto}
+button.rly{flex:1;min-width:110px;text-align:left;line-height:1.25}
+button.rly small{display:block;font-size:10px;color:var(--muted);font-weight:400}
+button.rly.on small{color:#e8f2ff}
+button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+#devInfo{font-variant-numeric:tabular-nums}
+
+/* ---- thanh tab duoi cung ---- */
+.tabbar{
+  position:fixed; left:0; right:0; bottom:0; z-index:10;
+  display:flex; background:var(--panel); border-top:1px solid var(--line);
+  padding-bottom:env(safe-area-inset-bottom);
+}
+.tabbtn{
+  flex:1; background:none; border:none; border-radius:0; color:var(--muted);
+  padding:10px 4px 8px; font-size:11px; display:flex; flex-direction:column;
+  align-items:center; gap:3px; min-height:56px;
+}
+.tabbtn .ic{font-size:20px; line-height:1}
+.tabbtn.active{color:var(--accent)}
+
+/* ---- tab Lich su (History) ---- */
+.evgrid{
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr));
+  gap:10px;
+}
+.evcard{
+  background:var(--panel); border:1px solid var(--line); border-radius:10px;
+  overflow:hidden; cursor:pointer;
+}
+.evcard img{width:100%; aspect-ratio:4/3; object-fit:cover; display:block; background:#000}
+.evcard .meta{padding:8px 10px; font-size:11px; color:var(--muted)}
+.evcard .meta b{color:var(--fg); font-weight:600; display:block; font-size:12px; margin-bottom:2px}
+.evempty{color:var(--muted); font-size:13px; text-align:center; padding:40px 20px}
+
+/* ---- lightbox xem anh su kien to ---- */
+#lightbox{
+  position:fixed; inset:0; background:rgba(0,0,0,.92); z-index:50;
+  display:none; align-items:center; justify-content:center; padding:20px;
+}
+#lightbox.show{display:flex}
+#lightbox img{max-width:100%; max-height:85vh; border-radius:8px}
+#lightbox .lbClose{position:absolute; top:calc(env(safe-area-inset-top) + 14px); right:16px}
+</style>
+</head>
+<body>
+
+<header>
+  <span class="dot" id="dot"></span>
+  <h1>ESP32-S3-CAM</h1>
+  <span id="statusText">chưa kết nối</span>
+</header>
+
+<main>
+
+  <!-- ============================== TAB: LIVE ============================== -->
+  <section id="tab-live" class="tab active">
+    <div class="stage">
+      <canvas id="video"></canvas>
+      <div class="placeholder" id="placeholder">
+        Vào tab <b>Cài đặt</b> để nhập token xem, rồi bấm Kết nối
+      </div>
+    </div>
+
+    <div class="bar">
+      <button id="btnConnect" class="primary">Kết nối</button>
+      <button id="btnPause" disabled>Tạm dừng</button>
+      <button id="btnSnap" disabled>Chụp ảnh</button>
+      <button id="btnFull" disabled>Toàn màn hình</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="k">FPS hiển thị</div><div class="v" id="sFps">—</div></div>
+      <div class="stat"><div class="k">FPS nguồn</div><div class="v" id="sSrcFps">—</div></div>
+      <div class="stat"><div class="k">Băng thông</div><div class="v" id="sKbps">—</div></div>
+      <div class="stat"><div class="k">Độ phân giải</div><div class="v" id="sRes">—</div></div>
+      <div class="stat"><div class="k">KB / khung</div><div class="v" id="sSize">—</div></div>
+      <div class="stat"><div class="k">Người xem</div><div class="v" id="sViewers">—</div></div>
+    </div>
+  </section>
+
+  <!-- ============================== TAB: HISTORY ============================== -->
+  <section id="tab-history" class="tab">
+    <h2 class="sectitle">Chuyển động gần đây</h2>
+    <div class="bar">
+      <button id="btnRefreshEvents">Làm mới</button>
+    </div>
+    <div id="evgrid" class="evgrid"></div>
+    <p class="hint" id="evHint">Cần nhập VIEW_TOKEN ở tab Cài đặt trước.</p>
+  </section>
+
+  <!-- ============================== TAB: SETTINGS ============================== -->
+  <section id="tab-settings" class="tab">
+    <div class="auth">
+      <label for="token">VIEW_TOKEN (lưu trong trình duyệt này)</label>
+      <div class="auth-row">
+        <input id="token" type="password" placeholder="token xem" autocomplete="off" spellcheck="false">
+        <button id="btnShow" type="button">Hiện</button>
+      </div>
+      <div class="hint">
+        Token sai thì server từ chối ngay ở bước handshake (HTTP 401) — không nhận được khung nào.
+      </div>
+    </div>
+
+    <div class="auth" id="ctrlPanel">
+      <label for="ctrlToken">CTRL_TOKEN — mở quyền điều khiển (để trống nếu chỉ xem)</label>
+      <div class="auth-row">
+        <input id="ctrlToken" type="password" placeholder="token điều khiển" autocomplete="off" spellcheck="false">
+        <button id="btnAuth" type="button">Mở quyền</button>
+      </div>
+      <div class="hint" id="ctrlHint">
+        Token này tách riêng khỏi token xem. Người bạn chia sẻ link xem sẽ không
+        bật/tắt được relay nhà bạn.
+      </div>
+
+      <div id="ctrls" class="ctrls off">
+        <div class="ctl">
+          <label>Thiết bị</label>
+          <div class="row">
+            <button class="rly" data-id="1">Relay 1 <small>GPIO1</small></button>
+            <button class="rly" data-id="2">Relay 2 <small>GPIO2</small></button>
+          </div>
+        </div>
+
+        <div class="ctl">
+          <label>Đèn flash <output id="oLed">0</output></label>
+          <input type="range" id="sLed" min="0" max="255" step="5" value="0">
+          <p class="hint">Board này không có đèn flash gắn sẵn (PIN_FLASH_LED = −1),
+             nên thanh này chưa có tác dụng cho tới khi bạn đặt chân trong firmware.</p>
+        </div>
+
+        <div class="ctl">
+          <label>Độ phân giải</label>
+          <div class="row">
+            <button class="fs" data-v="5">QVGA</button>
+            <button class="fs" data-v="8">VGA</button>
+            <button class="fs" data-v="9">SVGA</button>
+          </div>
+        </div>
+
+        <div class="ctl">
+          <label>Hướng ảnh</label>
+          <div class="row">
+            <button id="btnMir">Lật ngang</button>
+            <button id="btnFlip">Lật dọc</button>
+          </div>
+        </div>
+
+        <div class="ctl">
+          <label>Chất lượng nén &amp; độ sáng</label>
+          <p class="hint">
+            <b>Núm đáng chỉnh nhất nếu muốn FPS cao hơn.</b> Đã đo được nút thắt là
+            số <b>byte mỗi giây</b> qua WiFi, chứ không phải số khung cảm biến chụp
+            được. Nén mạnh hơn → khung nhẹ hơn → qua được nhiều khung hơn trong cùng
+            một đường truyền. Đổi lại ảnh rỗ và bệt màu hơn.
+          </p>
+
+          <label>Mức nén <output id="oQual">12</output></label>
+          <input type="range" id="sQual" min="8" max="40" step="1" value="12">
+          <p class="hint">
+            Số <b>nhỏ</b> = ảnh đẹp, file nặng, FPS thấp. Số <b>lớn</b> = ảnh rỗ, file
+            nhẹ, FPS cao. Mặc định 12. Thử 20–25 để thấy khác biệt rõ.
+          </p>
+
+          <label style="margin-top:12px">Độ sáng <output id="oBri">0</output></label>
+          <input type="range" id="sBri" min="-2" max="2" step="1" value="0">
+          <p class="hint">
+            Chỉ làm ảnh sáng/tối hơn, <b>không</b> ảnh hưởng FPS.
+          </p>
+        </div>
+
+        <div class="ctl">
+          <label>Độ nhạy sáng</label>
+          <p class="hint">
+            Tăng <b>trần khuếch đại</b> giúp ảnh trong phòng tối sáng hơn mà không phải
+            phơi sáng lâu, đổi lại nhiễu hạt nhiều hơn. Lưu ý: đã đo và xác nhận các núm
+            trong khung này <b>gần như không làm FPS thay đổi</b> — nếu mục tiêu của bạn
+            là FPS thì dùng thanh <b>mức nén</b> ở trên.
+          </p>
+
+          <label>Trần khuếch đại <output id="oGain">16X</output></label>
+          <input type="range" id="sGain" min="0" max="6" step="1" value="3">
+
+          <div class="row" style="margin-top:14px">
+            <button id="btnAec">Tự động phơi sáng</button>
+          </div>
+
+          <label style="margin-top:12px">Thời gian phơi sáng <output id="oAec">—</output></label>
+          <input type="range" id="sAec" min="0" max="1200" step="25" value="300" disabled>
+          <p class="hint" id="aecHint">
+            Chỉ chỉnh được khi đã tắt tự động phơi sáng. Kéo về trái = nhanh và tối,
+            kéo về phải = sáng và chậm.
+          </p>
+
+          <label style="margin-top:12px">Trần FPS <output id="oFps">25</output></label>
+          <input type="range" id="sFpsCap" min="1" max="30" step="1" value="25">
+        </div>
+
+        <div class="ctl">
+          <label>Xung nhịp cảm biến (XCLK) <output id="oXclk">20</output> MHz</label>
+          <input type="range" id="sXclk" min="8" max="24" step="2" value="20">
+          <p class="hint">
+            Quyết định tốc độ đọc ảnh ra khỏi cảm biến. <b>Đã đo: nâng lên 24 MHz
+            không làm FPS tăng</b>, còn khiến khung hình ra thất thường hơn. Cứ để
+            20 MHz; thanh này giữ lại để thử nghiệm thôi.
+          </p>
+        </div>
+
+        <div class="ctl">
+          <label>Công cụ &amp; kiểm tra</label>
+          <div class="row">
+            <button id="btnSnapNow">Chụp ngay &amp; gửi Telegram</button>
+            <button id="btnTgTest">Gửi tin thử Telegram</button>
+          </div>
+          <div class="row">
+            <button id="btnRelayTest">Thử relay 1 giây</button>
+            <button id="btnCamReinit">Khởi tạo lại camera</button>
+          </div>
+          <p class="hint" id="toolHint">
+            “Chụp ngay” lưu khung hình hiện tại vào Lịch sử và gửi qua Telegram —
+            dùng để thử toàn bộ đường báo động mà không cần chờ có chuyển động thật.
+          </p>
+        </div>
+
+        <div class="ctl">
+          <label>Firmware</label>
+          <p class="hint" id="fwInfo">—</p>
+          <div class="row">
+            <button id="btnOta" class="danger">Cập nhật firmware qua mạng (OTA)</button>
+          </div>
+          <p class="hint">
+            Board tự tải firmware mới từ server rồi tự nạp — không cần cắm dây,
+            không cần bấm BOOT/RST. Nếu tải lỗi thì bản đang chạy vẫn nguyên vẹn.
+          </p>
+        </div>
+
+        <div class="ctl">
+          <label>Mạng &amp; thiết bị</label>
+          <p class="hint" id="devInfo">—</p>
+          <div class="row">
+            <button id="btnReboot" class="danger">Khởi động lại board</button>
+            <button id="btnWifiReset" class="danger">Đổi WiFi (mở cổng cấu hình)</button>
+          </div>
+          <p class="hint">
+            Board sẽ khởi động lại và mở điểm phát WiFi <b>ESP32-CAM-Setup</b>
+            (mật khẩu <b>12345678</b>) để bạn nhập WiFi mới từ điện thoại —
+            không cần nạp lại firmware. Cần board đã nạp firmware hỗ trợ
+            tính năng này.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<nav class="tabbar">
+  <button class="tabbtn active" data-tab="live"><span class="ic">▶</span>Xem trực tiếp</button>
+  <button class="tabbtn" data-tab="history"><span class="ic">▤</span>Lịch sử</button>
+  <button class="tabbtn" data-tab="settings"><span class="ic">⚙</span>Cài đặt</button>
+</nav>
+
+<div id="lightbox">
+  <button class="lbClose" id="lbClose">Đóng ✕</button>
+  <img id="lbImg" alt="Ảnh sự kiện chuyển động">
+</div>
+
+<script>
+'use strict';
+
+/* ===================================================================
+ *  Dang ky service worker (cache "vo" tinh cua app, khong dung cho
+ *  WebSocket hay cac API du lieu song - xem server/public/service-worker.js)
+ * =================================================================== */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/service-worker.js').catch(() => {});
+  });
+}
+
+/* ===================================================================
+ *  Dieu huong 3 tab: Live / Lich su / Cai dat
+ * =================================================================== */
+const tabs    = Array.from(document.querySelectorAll('.tab'));
+const tabBtns = Array.from(document.querySelectorAll('.tabbtn'));
+
+function showTab(name) {
+  tabs.forEach((t) => t.classList.toggle('active', t.id === 'tab-' + name));
+  tabBtns.forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+  if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+  if (name === 'history')  loadEvents();
+  if (name === 'settings') loadFirmwareInfo();
+}
+
+tabBtns.forEach((b) => { b.onclick = () => showTab(b.dataset.tab); });
+// Mo tab theo hash duoc goi o CUOI script: showTab('history') se goi
+// loadEvents(), ham nay dung cac const khai bao ben duoi - goi som se
+// dinh TDZ (ReferenceError).
+
+/* ===================================================================
+ *  Phan tu DOM - tab Live
+ * =================================================================== */
+const canvas  = document.getElementById('video');
+const ctx     = canvas.getContext('2d', { alpha:false });
+const ph      = document.getElementById('placeholder');
+const dot     = document.getElementById('dot');
+const statusT = document.getElementById('statusText');
+
+const btnConnect = document.getElementById('btnConnect');
+const btnPause   = document.getElementById('btnPause');
+const btnSnap    = document.getElementById('btnSnap');
+const btnFull    = document.getElementById('btnFull');
+const btnShow    = document.getElementById('btnShow');
+const tokenInput = document.getElementById('token');
+
+const el = {
+  fps:     document.getElementById('sFps'),
+  srcFps:  document.getElementById('sSrcFps'),
+  kbps:    document.getElementById('sKbps'),
+  res:     document.getElementById('sRes'),
+  size:    document.getElementById('sSize'),
+  viewers: document.getElementById('sViewers'),
+};
+
+/* ===================================================================
+ *  Trang thai
+ * =================================================================== */
+let ws = null;
+let connected = false;
+let paused = false;
+let reconnectTimer = null;
+let reconnectDelay = 1000;       // tang dan toi 15s
+let manualClose = false;
+
+let decoding = false;            // bo khung moi khi khung truoc chua giai ma xong
+let frameTimes = [];             // moc thoi gian de tinh FPS hien thi
+let bytesWindow = 0;
+let lastFrameBytes = 0;
+
+// Nho token giua cac lan mo trang
+tokenInput.value = localStorage.getItem('viewToken') || '';
+
+/* ===================================================================
+ *  Ket noi WebSocket
+ *  Tu chon ws:// hay wss:// theo giao thuc dang mo trang,
+ *  nen khi deploy len HTTPS la tu dong dung wss, khong phai sua code.
+ * =================================================================== */
+function wsUrl() {
+  const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const token  = encodeURIComponent(tokenInput.value.trim());
+  return `${scheme}//${location.host}/ws/view?token=${token}`;
+}
+
+function setStatus(text, state) {
+  statusT.textContent = text;
+  dot.className = 'dot' + (state ? ' ' + state : '');
+}
+
+function connect() {
+  if (!tokenInput.value.trim()) {
+    setStatus('thiếu token xem', 'err');
+    showTab('settings');
+    tokenInput.focus();
+    return;
+  }
+  localStorage.setItem('viewToken', tokenInput.value.trim());
+
+  manualClose = false;
+  clearTimeout(reconnectTimer);
+  setStatus('đang kết nối…', 'wait');
+
+  ws = new WebSocket(wsUrl());
+  ws.binaryType = 'blob';        // Blob -> dua thang vao createImageBitmap
+
+  ws.onopen = () => {
+    connected = true;
+    reconnectDelay = 1000;
+    setStatus('đã kết nối — chờ khung hình', 'wait');
+    btnConnect.textContent = 'Ngắt kết nối';
+    btnConnect.classList.remove('primary');
+    btnPause.disabled = false;
+    btnFull.disabled  = false;
+    ws.send(JSON.stringify({ type:'subscribe', on: !paused }));
+    // Co san CTRL_TOKEN thi tu xin quyen dieu khien ngay khi ket noi lai
+    if (ctrlToken.value.trim()) sendAuth();
+  };
+
+  ws.onmessage = (ev) => {
+    if (typeof ev.data === 'string') { handleJson(ev.data); return; }
+    if (!paused) renderFrame(ev.data);
+  };
+
+  ws.onerror = () => {
+    // Token sai bieu hien o day: handshake that bai -> error roi close.
+    setStatus('lỗi kết nối (token sai, hoặc server không chạy?)', 'err');
+  };
+
+  ws.onclose = () => {
+    connected = false;
+    btnPause.disabled = true;
+    btnSnap.disabled  = true;
+    btnFull.disabled  = true;
+    btnConnect.textContent = 'Kết nối';
+    btnConnect.classList.add('primary');
+
+    if (manualClose) { setStatus('đã ngắt', ''); return; }
+
+    // --- Tu dong ket noi lai, giãn dan (exponential backoff) ---
+    setStatus(`mất kết nối — thử lại sau ${Math.round(reconnectDelay/1000)}s`, 'err');
+    reconnectTimer = setTimeout(connect, reconnectDelay);
+    reconnectDelay = Math.min(reconnectDelay * 1.8, 15000);
+  };
+}
+
+function disconnect() {
+  manualClose = true;
+  clearTimeout(reconnectTimer);
+  if (ws) ws.close();
+}
+
+/* ===================================================================
+ *  Thong diep JSON tu server
+ * =================================================================== */
+function handleJson(raw) {
+  let m;
+  try { m = JSON.parse(raw); } catch { return; }
+
+  if (m.type === 'stats' || m.type === 'status') {
+    if (m.viewers !== undefined) el.viewers.textContent = m.viewers;
+    if (m.srcFps  !== undefined) el.srcFps.textContent  = m.srcFps;
+    if (m.srcKbps !== undefined) el.kbps.textContent    = m.srcKbps + ' kb/s';
+
+    if (m.camOnline === false) {
+      setStatus('camera đang offline', 'err');
+      ph.classList.remove('hide');
+      ph.innerHTML = 'Camera chưa kết nối tới server.<br>Kiểm tra nguồn ESP32 và CAM_TOKEN.';
+    } else if (m.camOnline === true && connected) {
+      setStatus(paused ? 'đã tạm dừng' : 'đang phát', 'on');
+    }
+    return;
+  }
+
+  // Ket qua xin quyen dieu khien
+  if (m.type === 'authres') {
+    canControl = !!m.canControl;
+    ctrls.classList.toggle('off', !canControl);
+    btnAuth.textContent = canControl ? 'Đã mở' : 'Mở quyền';
+    btnAuth.classList.toggle('on', canControl);
+    say(canControl ? 'Đã mở quyền điều khiển' : 'CTRL_TOKEN sai');
+    return;
+  }
+
+  // Trang thai that tu thiet bi -> ve lai panel
+  if (m.type === 'state') { paintState(m); return; }
+
+  if (m.type === 'err') { say(m.msg || 'Lỗi'); return; }
+}
+
+/* ===================================================================
+ *  Ve khung hinh
+ *  Dung createImageBitmap + canvas thay vi <img src=objectURL> vi:
+ *    - giai ma off-thread, muot hon khi FPS cao
+ *    - khong phai sinh/thu hoi object URL moi khung
+ *    - co san canvas de "Chup anh" bang toBlob()
+ * =================================================================== */
+async function renderFrame(blob) {
+  if (decoding) return;          // dang giai ma khung truoc -> bo khung nay
+  decoding = true;
+
+  lastFrameBytes = blob.size;
+  bytesWindow += blob.size;
+
+  try {
+    const bmp = await createImageBitmap(blob);
+
+    if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
+      canvas.width  = bmp.width;
+      canvas.height = bmp.height;
+      el.res.textContent = `${bmp.width}×${bmp.height}`;
+    }
+    ctx.drawImage(bmp, 0, 0);
+    bmp.close();                 // giai phong ngay, tranh phinh bo nho
+
+    ph.classList.add('hide');
+    btnSnap.disabled = false;
+    if (connected && !paused) setStatus('đang phát', 'on');
+
+    frameTimes.push(performance.now());
+  } catch (e) {
+    // khung JPEG loi -> bo qua, khung sau se den
+  } finally {
+    decoding = false;
+  }
+}
+
+// Cap nhat FPS hien thi + KB/khung moi 500ms
+setInterval(() => {
+  const now = performance.now();
+  frameTimes = frameTimes.filter(t => now - t < 1000);
+  el.fps.textContent  = frameTimes.length || '0';
+  el.size.textContent = lastFrameBytes ? (lastFrameBytes / 1024).toFixed(1) : '—';
+}, 500);
+
+/* ===================================================================
+ *  Nut bam - tab Live
+ * =================================================================== */
+btnConnect.onclick = () => {
+  const busy = connected || ws?.readyState === WebSocket.CONNECTING;
+  busy ? disconnect() : connect();
+};
+
+btnPause.onclick = () => {
+  paused = !paused;
+  btnPause.textContent = paused ? 'Tiếp tục' : 'Tạm dừng';
+  // Noi server biet, de server bao ESP32 ngung chup khi khong ai xem
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type:'subscribe', on: !paused }));
+  }
+  setStatus(paused ? 'đã tạm dừng' : 'đang phát', paused ? 'wait' : 'on');
+};
+
+btnSnap.onclick = () => {
+  canvas.toBlob((blob) => {
+    if (!blob) return;
+    const ts = new Date().toISOString().replace(/[:.]/g,'-').slice(0,19);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `esp32cam-${ts}.jpg`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }, 'image/jpeg', 0.92);
+};
+
+btnFull.onclick = () => {
+  const stage = canvas.parentElement;
+  if (document.fullscreenElement) document.exitFullscreen();
+  else stage.requestFullscreen?.();
+};
+
+btnShow.onclick = () => {
+  const show = tokenInput.type === 'password';
+  tokenInput.type = show ? 'text' : 'password';
+  btnShow.textContent = show ? 'Ẩn' : 'Hiện';
+};
+
+tokenInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !connected) connect();
+});
+
+
+/* ===================================================================
+ *  Panel dieu khien tu xa - tab Cai dat
+ *  -------------------------------------------------------------------
+ *  Token dieu khien tach khoi token xem: gui mot goi {"type":"auth"}
+ *  khi vao, server danh dau RIENG socket nay la duoc phep. Nho vay
+ *  chia se link xem khong keo theo quyen bat/tat relay.
+ * =================================================================== */
+const ctrlToken = document.getElementById('ctrlToken');
+const btnAuth   = document.getElementById('btnAuth');
+const ctrlHint  = document.getElementById('ctrlHint');
+const ctrls     = document.getElementById('ctrls');
+const devInfo   = document.getElementById('devInfo');
+const sLed      = document.getElementById('sLed');
+const oLed      = document.getElementById('oLed');
+const btnMir    = document.getElementById('btnMir');
+const btnFlip   = document.getElementById('btnFlip');
+const btnWifiReset = document.getElementById('btnWifiReset');
+const rlyBtns   = document.querySelectorAll('.rly');
+const fsBtns    = document.querySelectorAll('.fs');
+
+let canControl = false;
+let devState = {};
+
+ctrlToken.value = localStorage.getItem('ctrlToken') || '';
+
+function sendCmd(v, val) {
+  if (!canControl) { say('Chưa có quyền điều khiển'); return; }
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({ type: 'cmd', var: v, val: val }));
+}
+
+function say(t) {
+  ctrlHint.textContent = t;
+  setTimeout(function () {
+    ctrlHint.textContent = 'Token này tách riêng khỏi token xem. Người bạn chia '
+      + 'sẻ link xem sẽ không bật/tắt được relay nhà bạn.';
+  }, 3000);
+}
+
+function sendAuth() {
+  const t = ctrlToken.value.trim();
+  if (!t) { say('Nhập CTRL_TOKEN trước'); return; }
+  localStorage.setItem('ctrlToken', t);
+  if (!ws || ws.readyState !== WebSocket.OPEN) { say('Chưa kết nối server'); return; }
+  ws.send(JSON.stringify({ type: 'auth', ctrl: t }));
+}
+
+btnAuth.onclick = sendAuth;
+ctrlToken.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') sendAuth();
+});
+
+// Thanh truot den: gui o 'change' (nha chuot), khong phai 'input'.
+// Keo thanh ban hang chuc lenh/giay se lam nghen ESP32.
+sLed.addEventListener('input', function () { oLed.textContent = sLed.value; });
+sLed.addEventListener('change', function () { sendCmd('led', +sLed.value); });
+
+Array.prototype.forEach.call(rlyBtns, function (b) {
+  b.onclick = function () {
+    const id = +b.dataset.id;
+    const now = devState['relay' + id] ? 1 : 0;
+    sendCmd('relay' + id, now ? 0 : 1);
+  };
+});
+
+Array.prototype.forEach.call(fsBtns, function (b) {
+  b.onclick = function () { sendCmd('framesize', +b.dataset.v); };
+});
+
+btnMir.onclick  = function () { sendCmd('hmirror', devState.hmirror ? 0 : 1); };
+btnFlip.onclick = function () { sendCmd('vflip',   devState.vflip   ? 0 : 1); };
+
+/* ---- Nhom do nhay sang / FPS ----
+ * Cung ly do voi thanh truot den: gui o 'change' (nha tay) chu khong phai
+ * 'input', de keo thanh khong ban hang chuc lenh/giay xuong chip.
+ */
+const sGain   = document.getElementById('sGain');
+const oGain   = document.getElementById('oGain');
+const btnAec  = document.getElementById('btnAec');
+const sAec    = document.getElementById('sAec');
+const oAec    = document.getElementById('oAec');
+const aecHint = document.getElementById('aecHint');
+const sFpsCap = document.getElementById('sFpsCap');
+const oFps    = document.getElementById('oFps');
+
+const GAIN_LABELS = ['2X','4X','8X','16X','32X','64X','128X'];
+
+sGain.addEventListener('input',  function () { oGain.textContent = GAIN_LABELS[+sGain.value]; });
+sGain.addEventListener('change', function () { sendCmd('gainceiling', +sGain.value); });
+
+btnAec.onclick = function () { sendCmd('aec', devState.aec ? 0 : 1); };
+
+sAec.addEventListener('input',  function () { oAec.textContent = sAec.value; });
+sAec.addEventListener('change', function () { sendCmd('aec_value', +sAec.value); });
+
+sFpsCap.addEventListener('input',  function () { oFps.textContent = sFpsCap.value; });
+sFpsCap.addEventListener('change', function () { sendCmd('targetfps', +sFpsCap.value); });
+
+/* ---- Muc nen & do sang ----
+ * Muc nen la num quan trong nhat cho FPS: nut that do duoc la byte/giay qua
+ * WiFi, nen khung nhe di thi qua duoc nhieu khung hon (xem HUONGDAN.md muc 8).
+ */
+const sQual = document.getElementById('sQual');
+const oQual = document.getElementById('oQual');
+sQual.addEventListener('input',  function () { oQual.textContent = sQual.value; });
+sQual.addEventListener('change', function () { sendCmd('quality', +sQual.value); });
+
+const sBri = document.getElementById('sBri');
+const oBri = document.getElementById('oBri');
+sBri.addEventListener('input',  function () { oBri.textContent = sBri.value; });
+sBri.addEventListener('change', function () { sendCmd('brightness', +sBri.value); });
+
+/* ---- Xung nhip cam bien ---- */
+const sXclk = document.getElementById('sXclk');
+const oXclk = document.getElementById('oXclk');
+sXclk.addEventListener('input',  function () { oXclk.textContent = sXclk.value; });
+sXclk.addEventListener('change', function () { sendCmd('xclk', +sXclk.value); });
+
+/* ---- Cong cu & kiem tra ----
+ * Cac nut goi thang HTTP (khong qua WebSocket) deu la viec cua SERVER chu
+ * khong phai cua board, nen dung CTRL_TOKEN trong query.
+ */
+const toolHint   = document.getElementById('toolHint');
+const fwInfo     = document.getElementById('fwInfo');
+const TOOL_HINT_DEFAULT = toolHint.textContent;
+
+function tool(t) {
+  toolHint.textContent = t;
+  setTimeout(function () { toolHint.textContent = TOOL_HINT_DEFAULT; }, 5000);
+}
+
+async function postTool(path, okMsg) {
+  const t = ctrlToken.value.trim();
+  if (!t) { tool('Nhập CTRL_TOKEN trước'); return; }
+  try {
+    const res = await fetch(path + '?token=' + encodeURIComponent(t), { method: 'POST' });
+    const body = await res.json().catch(function () { return {}; });
+    if (!res.ok) { tool('Lỗi: ' + (body.error || ('HTTP ' + res.status))); return; }
+    tool(okMsg);
+  } catch (e) {
+    tool('Lỗi mạng: ' + e.message);
+  }
+}
+
+document.getElementById('btnSnapNow').onclick = function () {
+  postTool('/api/snapshot', 'Đã chụp và gửi — xem tab Lịch sử');
+};
+
+document.getElementById('btnTgTest').onclick = function () {
+  postTool('/api/telegram-test', 'Đã gửi tin thử — kiểm tra Telegram của bạn');
+};
+
+// Thu relay bang cach bat roi tat sau 1 giay - lam o phia app nen khong
+// ton them lenh nao trong firmware.
+document.getElementById('btnRelayTest').onclick = function () {
+  if (!canControl) { say('Chưa có quyền điều khiển'); return; }
+  sendCmd('relay1', 1);
+  tool('Relay 1 đang bật, sẽ tắt sau 1 giây…');
+  setTimeout(function () { sendCmd('relay1', 0); }, 1000);
+};
+
+document.getElementById('btnCamReinit').onclick = function () {
+  if (!canControl) { say('Chưa có quyền điều khiển'); return; }
+  sendCmd('camreinit', 1);
+  tool('Đã gửi lệnh khởi tạo lại camera');
+};
+
+document.getElementById('btnReboot').onclick = function () {
+  if (!canControl) { say('Chưa có quyền điều khiển'); return; }
+  if (!confirm('Khởi động lại board? WiFi đã lưu vẫn giữ nguyên.')) return;
+  sendCmd('reboot', 1);
+  tool('Đã gửi lệnh khởi động lại — board sẽ nối lại sau ~15 giây');
+};
+
+document.getElementById('btnOta').onclick = function () {
+  if (!canControl) { say('Chưa có quyền điều khiển'); return; }
+  if (!confirm('Board sẽ tải firmware mới từ server và tự nạp. Giữ nguồn ổn định trong lúc này. Tiếp tục?')) return;
+  sendCmd('otaupdate', 1);
+  tool('Đang nạp OTA — board sẽ tự khởi động lại khi xong (~1–2 phút)');
+};
+
+// Hien thong tin ban firmware dang co tren server
+async function loadFirmwareInfo() {
+  const t = tokenInput.value.trim();
+  if (!t) return;
+  try {
+    const res = await fetch('/api/firmware?token=' + encodeURIComponent(t));
+    if (!res.ok) return;
+    const f = await res.json();
+    fwInfo.textContent = f.available
+      ? 'Bản trên server: ' + (f.bytes / 1024).toFixed(0) + ' KB · build lúc '
+        + new Date(f.builtAt).toLocaleString('vi-VN')
+      : 'Server chưa có firmware.bin (chạy "pio run" để build trước).';
+  } catch (e) { /* khong quan trong */ }
+}
+
+btnWifiReset.onclick = function () {
+  if (!canControl) { say('Chưa có quyền điều khiển'); return; }
+  if (!confirm('Board sẽ khởi động lại và mở cổng cấu hình WiFi. Tiếp tục?')) return;
+  sendCmd('wifiReset', 1);
+  say('Đã gửi lệnh — board sẽ reboot vào chế độ cấu hình WiFi');
+};
+
+// Ve lai panel theo trang thai THAT tu thiet bi, khong theo cai minh vua bam.
+// Nho vay sau khi board reset giao dien tu dong khop lai.
+function paintState(s) {
+  devState = s;
+  Array.prototype.forEach.call(rlyBtns, function (b) {
+    b.classList.toggle('on', !!s['relay' + b.dataset.id]);
+  });
+  Array.prototype.forEach.call(fsBtns, function (b) {
+    b.classList.toggle('on', +b.dataset.v === s.framesize);
+  });
+  btnMir.classList.toggle('on', !!s.hmirror);
+  btnFlip.classList.toggle('on', !!s.vflip);
+  if (document.activeElement !== sLed) {
+    sLed.value = s.led || 0;
+    oLed.textContent = s.led || 0;
+  }
+
+  // Muc nen & do sang: lay tu trang thai that, de thanh truot khong hien
+  // mot con so khac voi gia tri dang chay tren board.
+  // document.activeElement: khong ghi de trong luc nguoi dung dang keo thanh do.
+  if (s.quality !== undefined && document.activeElement !== sQual) {
+    sQual.value = s.quality;
+    oQual.textContent = s.quality;
+  }
+  if (s.brightness !== undefined && document.activeElement !== sBri) {
+    sBri.value = s.brightness;
+    oBri.textContent = s.brightness;
+  }
+
+  // Nhom do nhay sang: ve lai theo trang thai that cua cam bien
+  if (s.gainceiling !== undefined && document.activeElement !== sGain) {
+    sGain.value = s.gainceiling;
+    oGain.textContent = GAIN_LABELS[s.gainceiling] || s.gainceiling;
+  }
+  if (s.aec !== undefined) {
+    btnAec.classList.toggle('on', !!s.aec);
+    // Phoi sang tay chi co nghia khi da TAT tu dong
+    sAec.disabled = !!s.aec;
+    aecHint.textContent = s.aec
+      ? 'Đang tự động phơi sáng — tắt nút trên để chỉnh tay.'
+      : 'Kéo về trái = nhanh và tối, kéo về phải = sáng và chậm.';
+  }
+  if (s.aec_value !== undefined && document.activeElement !== sAec) {
+    sAec.value = s.aec_value;
+    oAec.textContent = s.aec_value;
+  }
+  if (s.targetfps !== undefined && document.activeElement !== sFpsCap) {
+    sFpsCap.value = s.targetfps;
+    oFps.textContent = s.targetfps;
+  }
+  if (s.xclk !== undefined && document.activeElement !== sXclk) {
+    sXclk.value = s.xclk;
+    oXclk.textContent = s.xclk;
+  }
+  if (s.heap !== undefined) {
+    let line = 'heap ' + (s.heap / 1024).toFixed(0) + ' KB · psram '
+      + (s.psram / 1024 / 1024).toFixed(1) + ' MB · ' + s.rssi + ' dBm · ~'
+      + s.tempC + '°C';
+    if (s.uptimeSec !== undefined) {
+      const h = Math.floor(s.uptimeSec / 3600);
+      const m = Math.floor((s.uptimeSec % 3600) / 60);
+      line += ' · lên ' + h + 'h' + m + 'p';
+    }
+    devInfo.textContent = line;
+  }
+}
+
+/* ===================================================================
+ *  Tab Lich su chuyen dong - goi /api/events, dung lai VIEW_TOKEN
+ * =================================================================== */
+const evgrid     = document.getElementById('evgrid');
+const evHint     = document.getElementById('evHint');
+const lightbox   = document.getElementById('lightbox');
+const lbImg      = document.getElementById('lbImg');
+const lbClose    = document.getElementById('lbClose');
+
+document.getElementById('btnRefreshEvents').onclick = loadEvents;
+lbClose.onclick = () => lightbox.classList.remove('show');
+lightbox.onclick = (e) => { if (e.target === lightbox) lightbox.classList.remove('show'); };
+
+function fmtTime(ts) {
+  const d = new Date(ts);
+  return d.toLocaleString('vi-VN', { hour12:false });
+}
+
+async function loadEvents() {
+  const t = tokenInput.value.trim();
+  if (!t) {
+    evHint.textContent = 'Cần nhập VIEW_TOKEN ở tab Cài đặt trước.';
+    evHint.style.display = '';
+    evgrid.innerHTML = '';
+    return;
+  }
+  evHint.textContent = 'Đang tải…';
+  evHint.style.display = '';
+  try {
+    const res = await fetch(`/api/events?token=${encodeURIComponent(t)}&limit=60`);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const events = await res.json();
+    if (!events.length) {
+      evgrid.innerHTML = '';
+      evHint.textContent = 'Chưa có sự kiện chuyển động nào được ghi lại.';
+      return;
+    }
+    evHint.style.display = 'none';
+    evgrid.innerHTML = events.map((e) => `
+      <div class="evcard" data-file="${encodeURIComponent(e.file)}">
+        <img loading="lazy" src="/events/${encodeURIComponent(e.file)}?token=${encodeURIComponent(t)}" alt="Sự kiện chuyển động">
+        <div class="meta"><b>${fmtTime(e.ts)}</b>${e.motionPercent != null ? e.motionPercent.toFixed(1) + '% chuyển động' : ''}</div>
+      </div>`).join('');
+    Array.prototype.forEach.call(evgrid.querySelectorAll('.evcard'), (card) => {
+      card.onclick = () => {
+        lbImg.src = `/events/${card.dataset.file}?token=${encodeURIComponent(t)}`;
+        lightbox.classList.add('show');
+      };
+    });
+  } catch (e) {
+    evHint.textContent = 'Không tải được danh sách sự kiện (' + e.message + ').';
+  }
+}
+
+/* ===================================================================
+ *  Khoi dong
+ * =================================================================== */
+showTab((location.hash || '#live').slice(1));
+
+// Co token san thi ket noi luon
+if (tokenInput.value.trim()) connect();
+</script>
+</body>
+</html>

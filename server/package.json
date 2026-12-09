@@ -1,0 +1,19 @@
+{
+  "name": "esp32s3-cam-ws-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WebSocket relay server cho luong video ESP32-S3-CAM",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "jpeg-js": "^0.4.4",
+    "ws": "^8.18.0"
+  }
+}
